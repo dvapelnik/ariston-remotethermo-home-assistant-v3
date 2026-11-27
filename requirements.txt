@@ -1,2 +1,2 @@
-ariston==0.19.23
+ariston @ git+https://github.com/dvapelnik/python-ariston-api@feature/dhw-boost
 homeassistant>=2026.11.1
