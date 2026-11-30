@@ -1,2 +1,2 @@
-ariston @ git+https://github.com/dvapelnik/python-ariston-api@feature/dhw-boost
+ariston @ git+https://github.com/dvapelnik/python-ariston-api@feature/hp-backup-resistances
 homeassistant>=2026.11.1

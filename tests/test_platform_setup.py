@@ -40,6 +40,8 @@ from custom_components.ariston.const import (
     MENU_ITEM_CH_BACKUP_RESISTANCE_1,
     MENU_ITEM_HP_MODE,
     MENU_ITEM_HP_OUTSIDE_AIR_TEMP,
+    MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2,
+    MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3,
     MENU_ITEM_HP_WATER_FLOW_TEMP,
 )
 from custom_components.ariston.coordinator import DeviceDataUpdateCoordinator
@@ -375,4 +377,74 @@ async def test_dhw_boost_switch_is_for_heat_pumps_that_report_it(
         )
         assert boost.is_on is True
 
+    await real_coordinator.async_shutdown()
+
+
+@pytest.mark.parametrize(
+    ("has_em20", "expected_states"),
+    [
+        (False, {1: False, 2: True, 3: False}),
+        (True, {}),
+        (None, {}),
+    ],
+)
+async def test_backup_resistance_binary_sensors_for_heat_pumps_without_em20(
+    hass, has_em20, expected_states
+):
+    menu_items = [
+        {
+            "id": menu_item.value,
+            PropertyType.VALUE: value,
+            PropertyType.UNIT: "",
+            "isEnum": True,
+            "error": False,
+            PropertyType.OPTIONS: {"0": "OFF", "1": "ON"},
+        }
+        for menu_item, value in (
+            (MenuItemNames.HP_SYS_BACKUP_RESISTANCE_1, 0.0),
+            (MenuItemNames.HP_SYS_BACKUP_RESISTANCE_2, 1.0),
+            (MenuItemNames.HP_SYS_BACKUP_RESISTANCE_3, 0.0),
+        )
+    ]
+    device = _make_real_galevo_device([menu_items])
+    device.features[DeviceFeatures.HYBRID_SYS] = False
+    if has_em20 is not None:
+        device.features[DeviceFeatures.HAS_EM20] = has_em20
+    real_coordinator = DeviceDataUpdateCoordinator(
+        hass, device, 300, COORDINATOR, device.async_update_state
+    )
+    await real_coordinator.async_refresh()
+
+    hass.data[DOMAIN] = {
+        "entry-1": {
+            COORDINATOR: real_coordinator,
+            ENERGY_COORDINATOR: real_coordinator,
+            BUS_ERRORS_COORDINATOR: real_coordinator,
+        }
+    }
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="entry-1", data={})
+    entry.add_to_hass(hass)
+
+    added_binary_sensors = []
+    await binary_sensor.async_setup_entry(hass, entry, added_binary_sensors.extend)
+    binary_sensors = {
+        entity.entity_description.key: entity for entity in added_binary_sensors
+    }
+
+    keys = {
+        1: str(MENU_ITEM_CH_BACKUP_RESISTANCE_1),
+        2: str(MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2),
+        3: str(MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3),
+    }
+    if has_em20 is False:
+        device.api.async_get_menu_items.assert_awaited_once_with(
+            "gateway-1",
+            include_hybrid_items=True,
+            optional_groups=MenuItemNames.hp_sys_groups(),
+        )
+    for number, key in keys.items():
+        if number in expected_states:
+            assert binary_sensors[key].is_on is expected_states[number]
+        elif number == 1:
+            assert key not in binary_sensors
     await real_coordinator.async_shutdown()

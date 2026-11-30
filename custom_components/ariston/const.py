@@ -82,6 +82,9 @@ MENU_ITEM_CH_BACKUP_RESISTANCE_1: Final[int] = 337
 MENU_ITEM_HP_MODE: Final[int] = 340
 MENU_ITEM_HP_OUTSIDE_AIR_TEMP: Final[int] = 341
 MENU_ITEM_HP_WATER_FLOW_TEMP: Final[int] = 348
+# Heat pump systems without an EM20 energy manager report these IDs.
+MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2: Final[int] = 69
+MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3: Final[int] = 70
 
 ATTR_TARGET_TEMP_STEP: Final[str] = "target_temp_step"
 ATTR_HEAT_REQUEST: Final[str] = "heat_request"
@@ -932,6 +935,24 @@ ARISTON_BINARY_SENSOR_TYPES: list[AristonBinarySensorEntityDescription] = [
         entity_category=EntityCategory.DIAGNOSTIC,
         device_features=[str(MENU_ITEM_CH_BACKUP_RESISTANCE_1)],
         get_is_on=lambda entity: entity.device.ch_backup_resistance_1_value,
+        system_types=[SystemType.GALEVO],
+    ),
+    AristonBinarySensorEntityDescription(
+        key=str(MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2),
+        name=f"{NAME} CH backup resistance 2",
+        icon="mdi:heating-coil",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_features=[str(MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2)],
+        get_is_on=lambda entity: entity.device.ch_backup_resistance_2_value,
+        system_types=[SystemType.GALEVO],
+    ),
+    AristonBinarySensorEntityDescription(
+        key=str(MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3),
+        name=f"{NAME} CH backup resistance 3",
+        icon="mdi:heating-coil",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_features=[str(MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3)],
+        get_is_on=lambda entity: entity.device.ch_backup_resistance_3_value,
         system_types=[SystemType.GALEVO],
     ),
     AristonBinarySensorEntityDescription(
