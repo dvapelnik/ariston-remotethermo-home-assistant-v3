@@ -65,12 +65,16 @@ BUS_ERRORS_COORDINATOR: Final[str] = "bus_errors_coordinator"
 BUS_ERRORS_SCAN_INTERVAL: Final[str] = "bus_errors_scan_interval"
 API_URL_SETTING: Final[str] = "api_url_setting"
 API_USER_AGENT: Final[str] = "api_user_agent"
+REQUEST_SPACING: Final[str] = "request_spacing_seconds"
 
 RATED_POWER_W: Final[str] = "rated_power_w"
 
 DEFAULT_SCAN_INTERVAL_SECONDS: Final[int] = 180
 DEFAULT_ENERGY_SCAN_INTERVAL_MINUTES: Final[int] = 60
 DEFAULT_BUS_ERRORS_SCAN_INTERVAL_SECONDS: Final[int] = 600
+# Minimum pause between two Ariston API requests. 0 keeps them parallel.
+DEFAULT_REQUEST_SPACING_SECONDS: Final[float] = 0.0
+MAX_REQUEST_SPACING_SECONDS: Final[float] = 60.0
 
 # Optional menu IDs are local so integration tests can run before the matching
 # ariston package release is available in the locked test requirements.

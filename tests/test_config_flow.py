@@ -22,6 +22,7 @@ from custom_components.ariston.const import (
     DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
     ENERGY_SCAN_INTERVAL,
+    REQUEST_SPACING,
 )
 
 
@@ -195,12 +196,14 @@ async def test_options_flow_uses_defaults_and_saves_values(hass):
         "scan_interval": DEFAULT_SCAN_INTERVAL_SECONDS,
         ENERGY_SCAN_INTERVAL: DEFAULT_ENERGY_SCAN_INTERVAL_MINUTES,
         BUS_ERRORS_SCAN_INTERVAL: DEFAULT_BUS_ERRORS_SCAN_INTERVAL_SECONDS,
+        REQUEST_SPACING: 0.0,
     }
 
     options = {
         "scan_interval": 120,
         ENERGY_SCAN_INTERVAL: 30,
         BUS_ERRORS_SCAN_INTERVAL: 900,
+        REQUEST_SPACING: 1.5,
     }
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], options
@@ -239,3 +242,37 @@ async def test_options_flow_shows_stored_values(
         values[ENERGY_SCAN_INTERVAL],
         values[BUS_ERRORS_SCAN_INTERVAL],
     )
+
+
+async def test_options_flow_shows_stored_request_spacing(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="gateway-1",
+        data={},
+        options={REQUEST_SPACING: 2.5},
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    assert result["data_schema"]({})[REQUEST_SPACING] == 2.5
+
+
+@pytest.mark.parametrize("value", [-1, 61, "fast"])
+async def test_options_flow_rejects_request_spacing_out_of_range(hass, value):
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="gateway-1", data={})
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    with pytest.raises(Exception):
+        result["data_schema"]({REQUEST_SPACING: value})
+
+
+async def test_options_flow_accepts_whole_number_request_spacing(hass):
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="gateway-1", data={})
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+
+    assert result["data_schema"]({REQUEST_SPACING: 2})[REQUEST_SPACING] == 2.0

@@ -74,6 +74,7 @@ from custom_components.ariston.const import (
     DEFAULT_SCAN_INTERVAL_SECONDS,
     ENERGY_COORDINATOR,
     ENERGY_SCAN_INTERVAL,
+    REQUEST_SPACING,
 )
 from custom_components.ariston.sensor import AristonSensor
 
@@ -145,7 +146,11 @@ async def test_setup_creates_coordinators_and_unload_removes_entry_data(
     assert coordinators[BUS_ERRORS_COORDINATOR].update_interval.total_seconds() == 900
     assert coordinators[ENERGY_COORDINATOR].update_interval.total_seconds() == 1800
     client.async_connect.assert_awaited_once_with(
-        "user@example.com", "secret", ARISTON_API_URL, ARISTON_USER_AGENT
+        "user@example.com",
+        "secret",
+        ARISTON_API_URL,
+        ARISTON_USER_AGENT,
+        request_spacing_seconds=0.0,
     )
     client.async_hello.assert_awaited_once_with(
         "gateway-1", hass.config.units is METRIC_SYSTEM
@@ -673,3 +678,82 @@ async def test_unload_keeps_entry_data_when_platform_unload_fails(hass, monkeypa
 
     assert await async_unload_entry(hass, entry) is False
     assert entry.unique_id in hass.data[DOMAIN]
+
+
+async def _setup_with_api(hass, monkeypatch, **options):
+    """Set up an entry whose device has a client with a request spacing."""
+    device = _mock_device()
+    device.api = SimpleNamespace(request_spacing_seconds=options.get(REQUEST_SPACING, 0.0))
+    client = MagicMock()
+    client.async_connect = AsyncMock(return_value=True)
+    client.async_hello = AsyncMock(return_value=device)
+    _mock_client(monkeypatch, client)
+    monkeypatch.setattr(
+        hass.config_entries, "async_forward_entry_setups", AsyncMock()
+    )
+    reload_entry = AsyncMock()
+    monkeypatch.setattr(hass.config_entries, "async_reload", reload_entry)
+    entry = _entry(**options)
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.SETUP_IN_PROGRESS, None)
+    assert await async_setup_entry(hass, entry)
+    return entry, device, client, reload_entry
+
+
+async def test_setup_passes_the_request_spacing_to_the_client(hass, monkeypatch):
+    _, _, client, _ = await _setup_with_api(
+        hass, monkeypatch, **{REQUEST_SPACING: 1.5}
+    )
+
+    assert client.async_connect.await_args.kwargs == {"request_spacing_seconds": 1.5}
+
+
+async def test_request_spacing_change_is_applied_without_a_reload(hass, monkeypatch):
+    entry, device, _, reload_entry = await _setup_with_api(
+        hass, monkeypatch, **{"scan_interval": 120}
+    )
+
+    hass.config_entries.async_update_entry(
+        entry, options={"scan_interval": 120, REQUEST_SPACING: 2.0}
+    )
+    await hass.async_block_till_done()
+
+    assert device.api.request_spacing_seconds == 2.0
+    reload_entry.assert_not_awaited()
+
+    # A second change is compared with the options applied by the first one.
+    hass.config_entries.async_update_entry(
+        entry, options={"scan_interval": 120, REQUEST_SPACING: 0.5}
+    )
+    await hass.async_block_till_done()
+
+    assert device.api.request_spacing_seconds == 0.5
+    reload_entry.assert_not_awaited()
+
+
+async def test_other_option_change_still_reloads_the_entry(hass, monkeypatch):
+    entry, device, _, reload_entry = await _setup_with_api(
+        hass, monkeypatch, **{"scan_interval": 120}
+    )
+
+    hass.config_entries.async_update_entry(
+        entry, options={"scan_interval": 240, REQUEST_SPACING: 2.0}
+    )
+    await hass.async_block_till_done()
+
+    reload_entry.assert_awaited_once_with(entry.entry_id)
+    assert device.api.request_spacing_seconds == 0.0
+
+
+async def test_unload_forgets_the_applied_options(hass, monkeypatch):
+    entry, _, _, reload_entry = await _setup_with_api(hass, monkeypatch)
+    monkeypatch.setattr(
+        hass.config_entries, "async_unload_platforms", AsyncMock(return_value=True)
+    )
+
+    assert await async_unload_entry(hass, entry)
+    hass.config_entries.async_update_entry(entry, options={REQUEST_SPACING: 2.0})
+    await hass.async_block_till_done()
+
+    # Without a running setup there is no client to update: reload.
+    reload_entry.assert_awaited_once_with(entry.entry_id)

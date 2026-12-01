@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Mapping
+from typing import Any
 
 import voluptuous as vol
 
@@ -31,11 +33,13 @@ from .const import (
     COORDINATOR,
     DEFAULT_BUS_ERRORS_SCAN_INTERVAL_SECONDS,
     DEFAULT_ENERGY_SCAN_INTERVAL_MINUTES,
+    DEFAULT_REQUEST_SPACING_SECONDS,
     DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
     ENERGY_COORDINATOR,
     ENERGY_SCAN_INTERVAL,
     RATED_POWER_W,
+    REQUEST_SPACING,
 )
 from .coordinator import (
     DeviceDataUpdateCoordinator,
@@ -75,6 +79,12 @@ SET_ITEM_BY_ID_SCHEMA = vol.Schema(
 # outside the entry's runtime data so it survives failed setup attempts, which
 # each create a fresh client that knows nothing about the block.
 RATE_LIMIT_UNTIL = f"{DOMAIN}_rate_limit_until"
+
+# Per config entry: the options the running setup uses, to tell which options
+# an update changed.
+APPLIED_OPTIONS = f"{DOMAIN}_applied_options"
+# Options that are applied to the running client without a reload.
+LIVE_OPTIONS = frozenset({REQUEST_SPACING})
 
 
 def _rate_limited(retry_after: float | None) -> ConfigEntryNotReady:
@@ -164,6 +174,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.data[CONF_PASSWORD],
             api_url_setting,
             api_user_agent,
+            request_spacing_seconds=_request_spacing(entry),
         )
         if not reponse:
             _LOGGER.error(
@@ -234,6 +245,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+        hass.data.setdefault(APPLIED_OPTIONS, {})[entry.entry_id] = dict(entry.options)
         entry.async_on_unload(entry.add_update_listener(update_listener))
 
         if device.system_type == SystemType.GALEVO:
@@ -287,8 +299,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def _request_spacing(entry: ConfigEntry) -> float:
+    """Return the configured pause between two Ariston API requests."""
+    return entry.options.get(REQUEST_SPACING, DEFAULT_REQUEST_SPACING_SECONDS)
+
+
+def _only_live_options_changed(
+    applied: dict[str, Any], options: Mapping[str, Any]
+) -> bool:
+    """Return True if every changed option can be applied without a reload."""
+    changed = {
+        key
+        for key in set(applied) | set(options)
+        if applied.get(key) != options.get(key)
+    }
+    return changed <= LIVE_OPTIONS
+
+
 async def update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Update listener."""
+    """Apply changed options: in place when possible, else with a reload.
+
+    A reload is a full setup (login, features, menu discovery), which costs
+    Ariston API requests. The request spacing is applied to the running client
+    so that it can be tuned without that cost.
+    """
+    applied = hass.data.get(APPLIED_OPTIONS, {}).get(entry.entry_id)
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.unique_id, {}).get(COORDINATOR)
+    api = getattr(getattr(coordinator, "device", None), "api", None)
+    if (
+        applied is not None
+        and api is not None
+        and _only_live_options_changed(applied, entry.options)
+    ):
+        api.request_spacing_seconds = _request_spacing(entry)
+        hass.data[APPLIED_OPTIONS][entry.entry_id] = dict(entry.options)
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -298,5 +343,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if unload_ok:
         hass.data[DOMAIN].pop(entry.unique_id)
+        hass.data.get(APPLIED_OPTIONS, {}).pop(entry.entry_id, None)
 
     return unload_ok

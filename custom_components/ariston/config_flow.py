@@ -24,7 +24,10 @@ from .const import (
     BUS_ERRORS_SCAN_INTERVAL,
     DEFAULT_BUS_ERRORS_SCAN_INTERVAL_SECONDS,
     DEFAULT_ENERGY_SCAN_INTERVAL_MINUTES,
+    DEFAULT_REQUEST_SPACING_SECONDS,
     DEFAULT_SCAN_INTERVAL_SECONDS,
+    MAX_REQUEST_SPACING_SECONDS,
+    REQUEST_SPACING,
     DOMAIN,
     ENERGY_SCAN_INTERVAL,
     RATED_POWER_W,
@@ -187,6 +190,7 @@ class AristonOptionsFlow(config_entries.OptionsFlow):
             BUS_ERRORS_SCAN_INTERVAL, DEFAULT_BUS_ERRORS_SCAN_INTERVAL_SECONDS
         )
         rated_power_w = options.get(RATED_POWER_W)
+        request_spacing = options.get(REQUEST_SPACING, DEFAULT_REQUEST_SPACING_SECONDS)
 
         schema_dict = {
             vol.Optional(
@@ -201,6 +205,13 @@ class AristonOptionsFlow(config_entries.OptionsFlow):
                 BUS_ERRORS_SCAN_INTERVAL,
                 default=bus_errors_scan_interval,
             ): int,
+            vol.Optional(
+                REQUEST_SPACING,
+                default=request_spacing,
+            ): vol.All(
+                vol.Coerce(float),
+                vol.Range(min=0, max=MAX_REQUEST_SPACING_SECONDS),
+            ),
         }
 
         # A suggested value instead of a default: the saved rating is shown

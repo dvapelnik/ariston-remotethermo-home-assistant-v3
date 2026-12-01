@@ -28,9 +28,11 @@
           "scan_interval": "Zone Scan Interval (seconds)",
           "energy_scan_interval": "Energy Scan Interval (minutes)",
           "bus_errors_scan_interval": "Bus Errors Scan Interval (seconds)",
+          "request_spacing_seconds": "Pause between API requests (seconds)",
           "rated_power_w": "Device rated power (W)"
         },
         "data_description": {
+          "request_spacing_seconds": "Minimum pause between two requests to the Ariston cloud. With a value above 0 the requests are sent one at a time. 0 sends them in parallel. A change of this value alone is applied without a reload.",
           "rated_power_w": "Rated electrical power in Watts (from device label). Used to estimate instantaneous power consumption based on heating state. Leave empty for the instantaneous power sensor to report an unknown value."
         },
         "title": "Configure Ariston"

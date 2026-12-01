@@ -30,6 +30,7 @@ from custom_components.ariston.const import (
     DOMAIN,
     ENERGY_SCAN_INTERVAL,
     RATED_POWER_W,
+    REQUEST_SPACING,
 )
 from custom_components.ariston.sensor import AristonSensor
 
@@ -39,6 +40,7 @@ BASE_OPTIONS = {
     "scan_interval": 180,
     ENERGY_SCAN_INTERVAL: 60,
     BUS_ERRORS_SCAN_INTERVAL: 600,
+    REQUEST_SPACING: 0.0,
 }
 
 
