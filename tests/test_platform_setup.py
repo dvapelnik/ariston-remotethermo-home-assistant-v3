@@ -43,6 +43,7 @@ from custom_components.ariston.const import (
     MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2,
     MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3,
     MENU_ITEM_HP_WATER_FLOW_TEMP,
+    _get_dhw_current_temperature,
 )
 from custom_components.ariston.coordinator import DeviceDataUpdateCoordinator
 from custom_components.ariston.binary_sensor import SERVICE_CREATE_VACATION
@@ -447,4 +448,140 @@ async def test_backup_resistance_binary_sensors_for_heat_pumps_without_em20(
             assert binary_sensors[key].is_on is expected_states[number]
         elif number == 1:
             assert key not in binary_sensors
+    await real_coordinator.async_shutdown()
+
+
+def _hp_sys_menu_items():
+    """Menu items as reported by a heat pump without an EM20 energy manager."""
+
+    def item(item_id, value, unit="", **extra):
+        return {
+            "id": item_id,
+            PropertyType.VALUE: value,
+            PropertyType.UNIT: unit,
+            "error": False,
+            **extra,
+        }
+
+    on_off = {PropertyType.OPTIONS: {"0": "OFF", "1": "ON"}, "isEnum": True}
+    return [
+        item(MenuItemNames.SIGNAL_STRENGTH.value, 90.0, "%"),
+        item(
+            60,
+            3.0,
+            isEnum=True,
+            **{PropertyType.OPTIONS: {"0": "OFF", "3": "Heating", "9": "Defrost"}},
+        ),
+        item(71, 1.0, "°C"),
+        item(264, 36.0, "°C"),
+        item(265, 34.0, "°C"),
+        item(263, 39.0, "°C"),
+        item(266, 32.0, "Hz"),
+        item(67, 46.0, "°C"),
+        item(68, 0.0, **on_off),
+        item(69, 1.0, **on_off),
+        item(70, 0.0, **on_off),
+    ]
+
+
+async def test_heat_pump_without_em20_gets_menu_item_entities(hass):
+    device = _make_real_galevo_device([_hp_sys_menu_items()])
+    device.features[DeviceFeatures.HAS_EM20] = False
+    real_coordinator = DeviceDataUpdateCoordinator(
+        hass, device, 300, COORDINATOR, device.async_update_state
+    )
+    await real_coordinator.async_refresh()
+
+    hass.data[DOMAIN] = {
+        "entry-1": {
+            COORDINATOR: real_coordinator,
+            ENERGY_COORDINATOR: real_coordinator,
+            BUS_ERRORS_COORDINATOR: real_coordinator,
+        }
+    }
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="entry-1", data={})
+    entry.add_to_hass(hass)
+
+    added_sensors = []
+    await sensor.async_setup_entry(hass, entry, added_sensors.extend)
+    sensors = {entity.entity_description.key: entity for entity in added_sensors}
+
+    expected_values = {
+        str(MENU_ITEM_HP_MODE): "Heating",
+        str(MENU_ITEM_HP_OUTSIDE_AIR_TEMP): 1.0,
+        str(MENU_ITEM_HP_WATER_FLOW_TEMP): 36.0,
+        str(MenuItemNames.CH_RETURN_TEMP): 34.0,
+        "263": 39.0,
+        "266": 32.0,
+    }
+    assert expected_values.keys() <= sensors.keys()
+    for key, value in expected_values.items():
+        assert sensors[key].native_value == value, key
+
+    assert sensors["263"].native_unit_of_measurement == "°C"
+    assert sensors["266"].native_unit_of_measurement == "Hz"
+    names = [entity.entity_description.name for entity in added_sensors]
+    assert len(names) == len(set(names))
+
+    added_binary_sensors = []
+    await binary_sensor.async_setup_entry(hass, entry, added_binary_sensors.extend)
+    binary_sensors = {
+        entity.entity_description.key: entity for entity in added_binary_sensors
+    }
+    assert binary_sensors[str(MENU_ITEM_CH_BACKUP_RESISTANCE_1)].is_on is False
+    assert binary_sensors["69"].is_on is True
+    assert binary_sensors["70"].is_on is False
+
+    dhw_entity = MagicMock(device=device)
+    assert _get_dhw_current_temperature(dhw_entity) == 46.0
+    device.menu_items = [
+        item for item in device.menu_items if item["id"] != 67
+    ]
+    assert _get_dhw_current_temperature(dhw_entity) is None
+
+    await real_coordinator.async_shutdown()
+
+
+async def test_heat_pump_with_em20_has_no_em20_free_menu_item_entities(hass):
+    device = _make_real_galevo_device(
+        [
+            [
+                {
+                    "id": MenuItemNames.SIGNAL_STRENGTH.value,
+                    PropertyType.VALUE: 80,
+                    PropertyType.UNIT: "%",
+                }
+            ],
+            [],
+            [],
+            [],
+            [],
+        ]
+    )
+    device.features[DeviceFeatures.HAS_EM20] = True
+    real_coordinator = DeviceDataUpdateCoordinator(
+        hass, device, 300, COORDINATOR, device.async_update_state
+    )
+    await real_coordinator.async_refresh()
+
+    hass.data[DOMAIN] = {
+        "entry-1": {
+            COORDINATOR: real_coordinator,
+            ENERGY_COORDINATOR: real_coordinator,
+            BUS_ERRORS_COORDINATOR: real_coordinator,
+        }
+    }
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="entry-1", data={})
+    entry.add_to_hass(hass)
+
+    added_sensors = []
+    await sensor.async_setup_entry(hass, entry, added_sensors.extend)
+    sensor_keys = {entity.entity_description.key for entity in added_sensors}
+    assert {"263", "266"}.isdisjoint(sensor_keys)
+
+    added_binary_sensors = []
+    await binary_sensor.async_setup_entry(hass, entry, added_binary_sensors.extend)
+    binary_keys = {entity.entity_description.key for entity in added_binary_sensors}
+    assert {"69", "70"}.isdisjoint(binary_keys)
+
     await real_coordinator.async_shutdown()

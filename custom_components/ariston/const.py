@@ -41,7 +41,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.components.switch import SwitchEntityDescription
-from homeassistant.const import UnitOfEnergy, UnitOfPower, UnitOfTemperature, UnitOfTime
+from homeassistant.const import (
+    UnitOfEnergy,
+    UnitOfFrequency,
+    UnitOfPower,
+    UnitOfTemperature,
+    UnitOfTime,
+)
 from homeassistant.helpers.entity import EntityCategory, EntityDescription
 
 try:
@@ -89,6 +95,8 @@ MENU_ITEM_HP_WATER_FLOW_TEMP: Final[int] = 348
 # Heat pump systems without an EM20 energy manager report these IDs.
 MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_2: Final[int] = 69
 MENU_ITEM_HP_SYS_BACKUP_RESISTANCE_3: Final[int] = 70
+MENU_ITEM_HP_SYS_CH_FLOW_SETPOINT_TEMP: Final[int] = 263
+MENU_ITEM_HP_SYS_COMPRESSOR_FREQUENCY: Final[int] = 266
 
 ATTR_TARGET_TEMP_STEP: Final[str] = "target_temp_step"
 ATTR_HEAT_REQUEST: Final[str] = "heat_request"
@@ -129,12 +137,13 @@ def _get_dhw_current_temperature(entity: Any) -> float | None:
 
     The GALEVO getter falls back to the target temperature when the device has
     no usable storage temperature reading, so that case must report no value.
+    A heat pump without EM20 reports its storage temperature as a menu item.
     """
     device = entity.device
     if device.system_type == SystemType.GALEVO and not device.custom_features.get(
         DeviceProperties.DHW_STORAGE_TEMPERATURE
     ):
-        return None
+        return device.hp_dhw_storage_temp_value
 
     return device.water_heater_current_temperature
 
@@ -430,6 +439,29 @@ ARISTON_SENSOR_TYPES: list[AristonSensorEntityDescription] = [
         entity_category=EntityCategory.DIAGNOSTIC,
         device_features=[str(MENU_ITEM_HP_MODE)],
         get_native_value=lambda entity: entity.device.hp_mode_value,
+        system_types=[SystemType.GALEVO],
+    ),
+    AristonSensorEntityDescription(
+        key=str(MENU_ITEM_HP_SYS_CH_FLOW_SETPOINT_TEMP),
+        name=f"{NAME} HP water flow setpoint temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        device_features=[str(MENU_ITEM_HP_SYS_CH_FLOW_SETPOINT_TEMP)],
+        get_native_value=lambda entity: entity.device.hp_ch_flow_setpoint_temp_value,
+        get_native_unit_of_measurement=lambda entity: (
+            entity.device.hp_ch_flow_setpoint_temp_unit
+        ),
+        system_types=[SystemType.GALEVO],
+    ),
+    AristonSensorEntityDescription(
+        key=str(MENU_ITEM_HP_SYS_COMPRESSOR_FREQUENCY),
+        name=f"{NAME} HP compressor frequency",
+        icon="mdi:sine-wave",
+        device_class=SensorDeviceClass.FREQUENCY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfFrequency.HERTZ,
+        device_features=[str(MENU_ITEM_HP_SYS_COMPRESSOR_FREQUENCY)],
+        get_native_value=lambda entity: entity.device.hp_compressor_frequency_value,
         system_types=[SystemType.GALEVO],
     ),
     AristonSensorEntityDescription(
